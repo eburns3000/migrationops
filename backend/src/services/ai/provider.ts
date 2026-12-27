@@ -10,7 +10,7 @@
  *   3. Set AI_PROVIDER env var to the new provider key
  *
  * Supported providers:
- *   - 'anthropic'  → AnthropicProvider (claude-sonnet-4-20250514 via Anthropic API)
+ *   - 'anthropic'  → AnthropicProvider (claude-sonnet-5-6 via Anthropic API)
  *   - 'bedrock'    → BedrockProvider   (Anthropic models via Amazon Bedrock — future)
  */
 
