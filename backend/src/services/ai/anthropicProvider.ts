@@ -5,7 +5,7 @@
  * For AWS deployment, swap this with the BedrockProvider which uses
  * the same Claude models via Amazon Bedrock without changing business logic.
  *
- * Model: claude-sonnet-4-20250514
+ * Model: claude-sonnet-5-6
  */
 
 import Anthropic from '@anthropic-ai/sdk';
@@ -16,6 +16,33 @@ import {
   ExecutiveReportInput,
   ExecutiveReportOutput,
 } from './provider';
+
+// ─── Response handling ────────────────────────────────────────────────────────
+
+/** Room for the model's thinking as well as the JSON answer: both count toward max_tokens. */
+const MAX_TOKENS = 8000;
+
+/**
+ * Low effort keeps replies inside API Gateway's 30-second limit.
+ * Cast because this SDK version's types predate output_config; the field is sent unchanged.
+ */
+const EFFORT = { output_config: { effort: 'low' } } as Record<string, unknown>;
+
+/**
+ * Return the text of a completed reply.
+ * Current models may put a thinking block first, so blocks are read by type, not position.
+ */
+export function readReplyText(response: { stop_reason: string | null; content: Array<{ type: string }> }): string {
+  if (response.stop_reason !== 'end_turn') {
+    throw new Error(`Claude did not finish its answer (stop_reason: ${response.stop_reason})`);
+  }
+  const text = response.content
+    .filter((b): b is { type: 'text'; text: string } => b.type === 'text')
+    .map((b) => b.text)
+    .join('');
+  if (!text) throw new Error('Claude returned no text');
+  return text.trim().replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/, '');
+}
 
 const WORKLOAD_ASSESSMENT_SYSTEM_PROMPT = `You are a senior AWS cloud migration consultant and solution architect with 15+ years of enterprise migration experience. Your role is to analyze enterprise workloads and generate precise, actionable migration assessments.
 
@@ -89,7 +116,7 @@ export class AnthropicProvider implements AIProvider {
       throw new Error('ANTHROPIC_API_KEY environment variable is required for the Anthropic provider.');
     }
     this.client = new Anthropic({ apiKey });
-    this.modelId = process.env.ANTHROPIC_MODEL || 'claude-sonnet-4-20250514';
+    this.modelId = process.env.ANTHROPIC_MODEL || 'claude-sonnet-5-6';
   }
 
   async assessWorkload(input: WorkloadAssessmentInput): Promise<WorkloadAssessmentOutput> {
@@ -117,17 +144,13 @@ Generate a complete migration assessment for this workload.`;
 
     const response = await this.client.messages.create({
       model: this.modelId,
-      max_tokens: 2000,
+      max_tokens: MAX_TOKENS,
+      ...EFFORT,
       system: WORKLOAD_ASSESSMENT_SYSTEM_PROMPT,
       messages: [{ role: 'user', content: userMessage }],
     });
 
-    const content = response.content[0];
-    if (content.type !== 'text') {
-      throw new Error('Unexpected response type from Anthropic API');
-    }
-
-    const parsed = JSON.parse(content.text) as WorkloadAssessmentOutput;
+    const parsed = JSON.parse(readReplyText(response)) as WorkloadAssessmentOutput;
     return parsed;
   }
 
@@ -162,17 +185,13 @@ Generate a professional executive migration briefing document.`;
 
     const response = await this.client.messages.create({
       model: this.modelId,
-      max_tokens: 2000,
+      max_tokens: MAX_TOKENS,
+      ...EFFORT,
       system: EXECUTIVE_REPORT_SYSTEM_PROMPT,
       messages: [{ role: 'user', content: userMessage }],
     });
 
-    const content = response.content[0];
-    if (content.type !== 'text') {
-      throw new Error('Unexpected response type from Anthropic API');
-    }
-
-    const parsed = JSON.parse(content.text) as ExecutiveReportOutput;
+    const parsed = JSON.parse(readReplyText(response)) as ExecutiveReportOutput;
     return parsed;
   }
 }

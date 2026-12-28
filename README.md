@@ -115,7 +115,7 @@ graph TD
 
     subgraph AI["AI Reasoning Layer"]
         RS["ReasoningService\n(model-agnostic)"]
-        AP["AnthropicProvider ✓\nclaude-sonnet-4"]
+        AP["AnthropicProvider ✓\nclaude-sonnet-5-6"]
         BP["BedrockProvider\n(future swap)"]
     end
 
@@ -145,7 +145,7 @@ The AI layer is built around a `AIProvider` interface that decouples all AI call
 
 > *"The reasoning layer is model-agnostic and can support Bedrock or third-party LLM APIs depending on governance and cost requirements."*
 
-**Current provider:** Anthropic `claude-sonnet-4`
+**Current provider:** Anthropic `claude-sonnet-5-6`
 **Swap path to Bedrock:** implement `BedrockProvider`, set `AI_PROVIDER=bedrock`, add `bedrock:InvokeModel` IAM permission. No controller, handler, or frontend changes required.
 
 AI is invoked for two operations:
